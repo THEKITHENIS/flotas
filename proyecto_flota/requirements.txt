@@ -1,0 +1,15 @@
+# Framework Web
+Flask==3.0.0
+Flask-CORS==4.0.0
+
+# Base de Datos
+# SQLite viene incluido con Python
+
+# IA y Machine Learning
+google-generativeai==0.3.2
+
+# Utilidades
+python-dotenv==1.0.0
+
+# Servidor de Producción (opcional)
+gunicorn==21.2.0

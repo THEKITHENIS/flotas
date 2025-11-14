@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+
+{% block title %}Configuración - Sistema de Gestión de Flota{% endblock %}
+{% block page_title %}Configuración{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        <h3><i class="fas fa-cog"></i> Configuración del Sistema</h3>
+    </div>
+    <div class="card-body">
+        <div class="config-section">
+            <h4><i class="fas fa-brain"></i> API de Gemini</h4>
+            <p class="text-muted">Configure su clave API de Google Gemini para habilitar el análisis predictivo con IA.</p>
+
+            <div class="alert alert-info">
+                <i class="fas fa-info-circle"></i>
+                Para configurar la API de Gemini, edite el archivo <code>.env</code> en la raíz del proyecto:
+                <pre>GEMINI_API_KEY=tu_clave_api_aqui</pre>
+            </div>
+
+            <p>
+                <a href="https://makersuite.google.com/app/apikey" target="_blank" class="btn btn-primary">
+                    <i class="fas fa-key"></i> Obtener API Key de Gemini
+                </a>
+            </p>
+        </div>
+
+        <hr>
+
+        <div class="config-section">
+            <h4><i class="fas fa-database"></i> Base de Datos</h4>
+            <p class="text-muted">Información sobre la base de datos del sistema.</p>
+
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="info-label">Tipo:</span>
+                    <span class="info-value">SQLite</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Ubicación:</span>
+                    <span class="info-value">flota.db</span>
+                </div>
+            </div>
+
+            <p>
+                <button class="btn btn-secondary" onclick="reiniciarBD()">
+                    <i class="fas fa-sync"></i> Reiniciar Base de Datos
+                </button>
+            </p>
+        </div>
+
+        <hr>
+
+        <div class="config-section">
+            <h4><i class="fas fa-info-circle"></i> Información del Sistema</h4>
+
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="info-label">Versión:</span>
+                    <span class="info-value">1.0.0</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Framework:</span>
+                    <span class="info-value">Flask + SQLite</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Frontend:</span>
+                    <span class="info-value">HTML5, CSS3, JavaScript</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Gráficos:</span>
+                    <span class="info-value">Chart.js</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Mapas:</span>
+                    <span class="info-value">Leaflet.js</span>
+                </div>
+            </div>
+        </div>
+
+        <hr>
+
+        <div class="config-section">
+            <h4><i class="fas fa-book"></i> Documentación</h4>
+            <p class="text-muted">Guías y recursos para el uso del sistema.</p>
+
+            <ul class="docs-list">
+                <li><i class="fas fa-file-alt"></i> <strong>README.md</strong> - Instrucciones de instalación y uso</li>
+                <li><i class="fas fa-code"></i> <strong>API Endpoints</strong> - Documentación de la API REST</li>
+                <li><i class="fas fa-table"></i> <strong>Formato CSV</strong> - Especificación de formatos para importación</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function reiniciarBD() {
+    if (!confirm('¿Está seguro de reiniciar la base de datos?\n\nEsto eliminará TODOS los datos y no se puede deshacer.')) {
+        return;
+    }
+
+    if (!confirm('Esta acción es IRREVERSIBLE. ¿Desea continuar?')) {
+        return;
+    }
+
+    showMessage('Para reiniciar la base de datos, ejecute: python init_db.py', 'info');
+}
+</script>
+{% endblock %}

@@ -1,0 +1,232 @@
+{% extends "base.html" %}
+
+{% block title %}Mantenimientos - Sistema de Gestión de Flota{% endblock %}
+{% block page_title %}Gestión de Mantenimientos{% endblock %}
+
+{% block content %}
+<div class="content-actions">
+    <button class="btn btn-primary" onclick="mostrarModalNuevoMantenimiento()">
+        <i class="fas fa-plus"></i> Nuevo Mantenimiento
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3><i class="fas fa-wrench"></i> Historial de Mantenimientos</h3>
+    </div>
+    <div class="card-body">
+        <table id="tabla-mantenimientos" class="display" style="width:100%">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Vehículo</th>
+                    <th>Tipo</th>
+                    <th>Descripción</th>
+                    <th>KM</th>
+                    <th>Coste</th>
+                    <th>Taller</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal Nuevo Mantenimiento -->
+<div id="modal-mantenimiento" class="modal">
+    <div class="modal-content modal-large">
+        <span class="modal-close" onclick="cerrarModalMantenimiento()">&times;</span>
+        <h2>Nuevo Mantenimiento</h2>
+        <form id="form-mantenimiento">
+            <div class="form-grid">
+                <div class="form-group full-width">
+                    <label for="vehiculo-select">Vehículo *</label>
+                    <select id="vehiculo-select" name="vehiculo_id" required>
+                        <option value="">Seleccionar...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="tipo">Tipo *</label>
+                    <select id="tipo" name="tipo" required>
+                        <option value="preventivo">Preventivo</option>
+                        <option value="correctivo">Correctivo</option>
+                        <option value="revision">Revisión</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="fecha">Fecha</label>
+                    <input type="date" id="fecha" name="fecha">
+                </div>
+
+                <div class="form-group">
+                    <label for="km_realizacion">KM Realización *</label>
+                    <input type="number" id="km_realizacion" name="km_realizacion" required min="0" step="0.1">
+                </div>
+
+                <div class="form-group">
+                    <label for="coste">Coste (€)</label>
+                    <input type="number" id="coste" name="coste" min="0" step="0.01" value="0">
+                </div>
+
+                <div class="form-group full-width">
+                    <label for="descripcion">Descripción *</label>
+                    <textarea id="descripcion" name="descripcion" rows="3" required></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="taller">Taller</label>
+                    <input type="text" id="taller" name="taller">
+                </div>
+
+                <div class="form-group">
+                    <label for="proximo_mantenimiento_km">Próximo Mantenimiento (KM)</label>
+                    <input type="number" id="proximo_mantenimiento_km" name="proximo_mantenimiento_km" min="0" step="0.1">
+                </div>
+
+                <div class="form-group full-width">
+                    <label for="notas">Notas</label>
+                    <textarea id="notas" name="notas" rows="2"></textarea>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="cerrarModalMantenimiento()">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let tablaMantenimientos;
+
+function inicializarTabla() {
+    tablaMantenimientos = $('#tabla-mantenimientos').DataTable({
+        ajax: {
+            url: '/api/mantenimientos',
+            dataSrc: 'data'
+        },
+        columns: [
+            {
+                data: 'fecha',
+                render: function(data) {
+                    return new Date(data).toLocaleDateString('es-ES');
+                }
+            },
+            {
+                data: null,
+                render: function(data, type, row) {
+                    return `<strong>${row.matricula}</strong><br><small>${row.marca} ${row.modelo}</small>`;
+                }
+            },
+            {
+                data: 'tipo',
+                render: function(data) {
+                    const badges = {
+                        'preventivo': 'success',
+                        'correctivo': 'danger',
+                        'revision': 'info'
+                    };
+                    return `<span class="badge badge-${badges[data]}">${data}</span>`;
+                }
+            },
+            { data: 'descripcion' },
+            {
+                data: 'km_realizacion',
+                render: function(data) {
+                    return new Intl.NumberFormat('es-ES').format(data);
+                }
+            },
+            {
+                data: 'coste',
+                render: function(data) {
+                    return `${data.toFixed(2)} €`;
+                }
+            },
+            { data: 'taller' }
+        ],
+        order: [[0, 'desc']],
+        language: {
+            url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
+        }
+    });
+}
+
+async function cargarVehiculos() {
+    try {
+        const response = await fetch('/api/vehiculos');
+        const result = await response.json();
+
+        if (result.success) {
+            const select = document.getElementById('vehiculo-select');
+            select.innerHTML = '<option value="">Seleccionar...</option>';
+
+            result.data.forEach(v => {
+                const option = document.createElement('option');
+                option.value = v.id;
+                option.textContent = `${v.matricula} - ${v.marca} ${v.modelo}`;
+                select.appendChild(option);
+            });
+        }
+    } catch (error) {
+        console.error('Error al cargar vehículos:', error);
+    }
+}
+
+function mostrarModalNuevoMantenimiento() {
+    document.getElementById('form-mantenimiento').reset();
+    document.getElementById('fecha').valueAsDate = new Date();
+    document.getElementById('modal-mantenimiento').style.display = 'flex';
+}
+
+function cerrarModalMantenimiento() {
+    document.getElementById('modal-mantenimiento').style.display = 'none';
+}
+
+document.getElementById('form-mantenimiento').addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const formData = {
+        vehiculo_id: parseInt(document.getElementById('vehiculo-select').value),
+        tipo: document.getElementById('tipo').value,
+        fecha: document.getElementById('fecha').value,
+        descripcion: document.getElementById('descripcion').value,
+        km_realizacion: parseFloat(document.getElementById('km_realizacion').value),
+        coste: parseFloat(document.getElementById('coste').value),
+        taller: document.getElementById('taller').value,
+        proximo_mantenimiento_km: document.getElementById('proximo_mantenimiento_km').value ?
+            parseFloat(document.getElementById('proximo_mantenimiento_km').value) : null,
+        notas: document.getElementById('notas').value
+    };
+
+    try {
+        const response = await fetch('/api/mantenimientos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(formData)
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            showMessage('Mantenimiento registrado correctamente', 'success');
+            cerrarModalMantenimiento();
+            tablaMantenimientos.ajax.reload();
+        } else {
+            showMessage(result.error || 'Error al guardar mantenimiento', 'error');
+        }
+    } catch (error) {
+        showMessage('Error al guardar mantenimiento', 'error');
+    }
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    inicializarTabla();
+    cargarVehiculos();
+});
+</script>
+{% endblock %}

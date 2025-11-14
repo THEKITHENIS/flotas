@@ -1,0 +1,341 @@
+{% extends "base.html" %}
+
+{% block title %}Detalle Vehículo - Sistema de Gestión de Flota{% endblock %}
+{% block page_title %}Detalle del Vehículo{% endblock %}
+
+{% block content %}
+<div class="content-actions">
+    <button class="btn btn-secondary" onclick="history.back()">
+        <i class="fas fa-arrow-left"></i> Volver
+    </button>
+    <button class="btn btn-success" onclick="analizarVehiculoIA()">
+        <i class="fas fa-brain"></i> Análisis IA
+    </button>
+</div>
+
+<!-- Información del vehículo -->
+<div class="card">
+    <div class="card-header">
+        <h3 id="vehiculo-titulo"><i class="fas fa-car"></i> Cargando...</h3>
+        <span id="vehiculo-estado-badge"></span>
+    </div>
+    <div class="card-body">
+        <div class="vehiculo-info-grid" id="vehiculo-info">
+            <p class="text-muted">Cargando información...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Alertas activas -->
+<div class="card">
+    <div class="card-header">
+        <h3><i class="fas fa-bell"></i> Alertas Activas</h3>
+    </div>
+    <div class="card-body">
+        <div id="alertas-activas">
+            <p class="text-muted">Cargando alertas...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Última telemetría -->
+<div class="card">
+    <div class="card-header">
+        <h3><i class="fas fa-chart-line"></i> Última Telemetría</h3>
+    </div>
+    <div class="card-body">
+        <div id="ultima-telemetria">
+            <p class="text-muted">Cargando telemetría...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Historial de mantenimientos -->
+<div class="card">
+    <div class="card-header">
+        <h3><i class="fas fa-wrench"></i> Historial de Mantenimientos</h3>
+    </div>
+    <div class="card-body">
+        <table id="tabla-mantenimientos" class="display" style="width:100%">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>Descripción</th>
+                    <th>KM</th>
+                    <th>Coste</th>
+                    <th>Taller</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal para análisis IA -->
+<div id="modal-analisis" class="modal">
+    <div class="modal-content modal-large">
+        <span class="modal-close" onclick="cerrarModalAnalisis()">&times;</span>
+        <div id="modal-analisis-content"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const vehiculoId = {{ vehiculo_id }};
+let vehiculoData = null;
+
+async function cargarVehiculo() {
+    try {
+        const response = await fetch(`/api/vehiculos/${vehiculoId}`);
+        const result = await response.json();
+
+        if (result.success) {
+            vehiculoData = result.data;
+            mostrarVehiculo(vehiculoData);
+        } else {
+            showMessage('Vehículo no encontrado', 'error');
+            setTimeout(() => window.location.href = '/vehiculos', 2000);
+        }
+    } catch (error) {
+        showMessage('Error al cargar vehículo', 'error');
+    }
+}
+
+function mostrarVehiculo(vehiculo) {
+    document.getElementById('vehiculo-titulo').innerHTML =
+        `<i class="fas fa-car"></i> ${vehiculo.marca} ${vehiculo.modelo}`;
+
+    const estadoBadges = {
+        'activo': 'success',
+        'taller': 'warning',
+        'inactivo': 'secondary'
+    };
+    document.getElementById('vehiculo-estado-badge').innerHTML =
+        `<span class="badge badge-${estadoBadges[vehiculo.estado]}">${vehiculo.estado}</span>`;
+
+    document.getElementById('vehiculo-info').innerHTML = `
+        <div class="info-item">
+            <span class="info-label">Matrícula:</span>
+            <span class="info-value"><strong>${vehiculo.matricula}</strong></span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">Marca:</span>
+            <span class="info-value">${vehiculo.marca}</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">Modelo:</span>
+            <span class="info-value">${vehiculo.modelo}</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">Año:</span>
+            <span class="info-value">${vehiculo.año}</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">Tipo de Motor:</span>
+            <span class="info-value">${vehiculo.tipo_motor}</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">KM Actuales:</span>
+            <span class="info-value">${new Intl.NumberFormat('es-ES').format(vehiculo.km_actuales)} km</span>
+        </div>
+        <div class="info-item">
+            <span class="info-label">Fecha de Alta:</span>
+            <span class="info-value">${new Date(vehiculo.fecha_alta).toLocaleDateString('es-ES')}</span>
+        </div>
+    `;
+}
+
+async function cargarAlertas() {
+    try {
+        const response = await fetch(`/api/alertas/${vehiculoId}?activas=true`);
+        const result = await response.json();
+
+        if (result.success) {
+            const container = document.getElementById('alertas-activas');
+
+            if (result.data.length === 0) {
+                container.innerHTML = '<p class="text-success"><i class="fas fa-check-circle"></i> No hay alertas activas</p>';
+                return;
+            }
+
+            const html = result.data.map(alerta => {
+                const severityClass = alerta.severidad === 'critical' ? 'danger' :
+                                      alerta.severidad === 'warning' ? 'warning' : 'info';
+                const icon = alerta.severidad === 'critical' ? 'fa-exclamation-circle' :
+                             alerta.severidad === 'warning' ? 'fa-exclamation-triangle' : 'fa-info-circle';
+
+                return `
+                    <div class="alert-item alert-${severityClass}">
+                        <div class="alert-icon">
+                            <i class="fas ${icon}"></i>
+                        </div>
+                        <div class="alert-content">
+                            <strong>${alerta.tipo}</strong>
+                            <p>${alerta.mensaje}</p>
+                            <small>${new Date(alerta.timestamp).toLocaleString('es-ES')}</small>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            container.innerHTML = html;
+        }
+    } catch (error) {
+        console.error('Error al cargar alertas:', error);
+    }
+}
+
+async function cargarUltimaTelemetria() {
+    try {
+        const response = await fetch(`/api/telemetria/${vehiculoId}?limit=1`);
+        const result = await response.json();
+
+        if (result.success && result.data.length > 0) {
+            const telemetria = result.data[0];
+            const container = document.getElementById('ultima-telemetria');
+
+            let html = `<div class="telemetria-grid">
+                <div class="telemetria-item">
+                    <span class="label">Fecha:</span>
+                    <span class="value">${new Date(telemetria.timestamp).toLocaleString('es-ES')}</span>
+                </div>`;
+
+            if (telemetria.velocidad !== null) {
+                html += `<div class="telemetria-item">
+                    <span class="label">Velocidad:</span>
+                    <span class="value">${Math.round(telemetria.velocidad)} km/h</span>
+                </div>`;
+            }
+
+            if (telemetria.temperatura_motor !== null) {
+                html += `<div class="telemetria-item">
+                    <span class="label">Temp. Motor:</span>
+                    <span class="value">${Math.round(telemetria.temperatura_motor)}°C</span>
+                </div>`;
+            }
+
+            if (telemetria.rpm !== null) {
+                html += `<div class="telemetria-item">
+                    <span class="label">RPM:</span>
+                    <span class="value">${Math.round(telemetria.rpm)}</span>
+                </div>`;
+            }
+
+            if (telemetria.nivel_combustible !== null) {
+                html += `<div class="telemetria-item">
+                    <span class="label">Combustible:</span>
+                    <span class="value">${Math.round(telemetria.nivel_combustible)}%</span>
+                </div>`;
+            }
+
+            if (telemetria.bateria_ev_soc !== null) {
+                html += `<div class="telemetria-item">
+                    <span class="label">Batería:</span>
+                    <span class="value">${Math.round(telemetria.bateria_ev_soc)}%</span>
+                </div>`;
+            }
+
+            html += '</div>';
+            container.innerHTML = html;
+        } else {
+            document.getElementById('ultima-telemetria').innerHTML =
+                '<p class="text-muted">No hay datos de telemetría disponibles</p>';
+        }
+    } catch (error) {
+        console.error('Error al cargar telemetría:', error);
+    }
+}
+
+function cargarMantenimientos() {
+    $('#tabla-mantenimientos').DataTable({
+        ajax: {
+            url: `/api/mantenimientos/${vehiculoId}`,
+            dataSrc: 'data'
+        },
+        columns: [
+            {
+                data: 'fecha',
+                render: function(data) {
+                    return new Date(data).toLocaleDateString('es-ES');
+                }
+            },
+            {
+                data: 'tipo',
+                render: function(data) {
+                    const badges = {
+                        'preventivo': 'success',
+                        'correctivo': 'danger',
+                        'revision': 'info'
+                    };
+                    return `<span class="badge badge-${badges[data]}">${data}</span>`;
+                }
+            },
+            { data: 'descripcion' },
+            {
+                data: 'km_realizacion',
+                render: function(data) {
+                    return new Intl.NumberFormat('es-ES').format(data);
+                }
+            },
+            {
+                data: 'coste',
+                render: function(data) {
+                    return `${data.toFixed(2)} €`;
+                }
+            },
+            { data: 'taller' }
+        ],
+        order: [[0, 'desc']],
+        language: {
+            url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
+        },
+        pageLength: 5
+    });
+}
+
+async function analizarVehiculoIA() {
+    showMessage('Analizando vehículo con IA...', 'info');
+
+    try {
+        const response = await fetch(`/api/vehiculos/${vehiculoId}/analizar`, {
+            method: 'POST'
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            const modal = document.getElementById('modal-analisis');
+            const content = document.getElementById('modal-analisis-content');
+
+            content.innerHTML = `
+                <h2><i class="fas fa-brain"></i> Análisis IA - ${result.data.vehiculo}</h2>
+                <p><strong>Matrícula:</strong> ${result.data.matricula}</p>
+                <hr>
+                <div class="analisis-ia">
+                    ${result.data.analisis.replace(/\n/g, '<br>')}
+                </div>
+            `;
+
+            modal.style.display = 'flex';
+        } else {
+            showMessage(result.error || 'Error al analizar vehículo', 'error');
+        }
+    } catch (error) {
+        showMessage('Error al analizar vehículo', 'error');
+    }
+}
+
+function cerrarModalAnalisis() {
+    document.getElementById('modal-analisis').style.display = 'none';
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    cargarVehiculo();
+    cargarAlertas();
+    cargarUltimaTelemetria();
+    cargarMantenimientos();
+});
+</script>
+{% endblock %}

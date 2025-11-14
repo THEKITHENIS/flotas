@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+
+{% block title %}Alertas - Sistema de Gestión de Flota{% endblock %}
+{% block page_title %}Gestión de Alertas{% endblock %}
+
+{% block content %}
+<div class="content-actions">
+    <div class="filters-inline">
+        <label class="checkbox-label">
+            <input type="checkbox" id="mostrar-resueltas">
+            Mostrar resueltas
+        </label>
+    </div>
+</div>
+
+<div class="stats-cards">
+    <div class="stat-card">
+        <div class="stat-icon" style="background: #ef4444;">
+            <i class="fas fa-exclamation-circle"></i>
+        </div>
+        <div class="stat-info">
+            <h3 id="count-critical">-</h3>
+            <p>Alertas Críticas</p>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon" style="background: #f59e0b;">
+            <i class="fas fa-exclamation-triangle"></i>
+        </div>
+        <div class="stat-info">
+            <h3 id="count-warning">-</h3>
+            <p>Advertencias</p>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon" style="background: #3b82f6;">
+            <i class="fas fa-info-circle"></i>
+        </div>
+        <div class="stat-info">
+            <h3 id="count-info">-</h3>
+            <p>Informativas</p>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3><i class="fas fa-bell"></i> Lista de Alertas</h3>
+    </div>
+    <div class="card-body">
+        <table id="tabla-alertas" class="display" style="width:100%">
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Vehículo</th>
+                    <th>Tipo</th>
+                    <th>Severidad</th>
+                    <th>Mensaje</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let tablaAlertas;
+
+function inicializarTabla() {
+    tablaAlertas = $('#tabla-alertas').DataTable({
+        ajax: {
+            url: '/api/alertas',
+            dataSrc: 'data'
+        },
+        columns: [
+            {
+                data: 'timestamp',
+                render: function(data) {
+                    return new Date(data).toLocaleString('es-ES');
+                }
+            },
+            {
+                data: null,
+                render: function(data, type, row) {
+                    return `<strong>${row.matricula}</strong><br><small>${row.marca} ${row.modelo}</small>`;
+                }
+            },
+            { data: 'tipo' },
+            {
+                data: 'severidad',
+                render: function(data) {
+                    const badges = {
+                        'critical': 'danger',
+                        'warning': 'warning',
+                        'info': 'info'
+                    };
+                    const icons = {
+                        'critical': 'fa-exclamation-circle',
+                        'warning': 'fa-exclamation-triangle',
+                        'info': 'fa-info-circle'
+                    };
+                    return `<span class="badge badge-${badges[data]}"><i class="fas ${icons[data]}"></i> ${data}</span>`;
+                }
+            },
+            { data: 'mensaje' },
+            {
+                data: 'resuelta',
+                render: function(data) {
+                    return data ?
+                        '<span class="badge badge-success">Resuelta</span>' :
+                        '<span class="badge badge-secondary">Activa</span>';
+                }
+            },
+            {
+                data: null,
+                orderable: false,
+                render: function(data, type, row) {
+                    if (!row.resuelta) {
+                        return `<button class="btn btn-sm btn-success" onclick="resolverAlerta(${row.id})">
+                            <i class="fas fa-check"></i> Resolver
+                        </button>`;
+                    }
+                    return '-';
+                }
+            }
+        ],
+        order: [[0, 'desc']],
+        language: {
+            url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
+        }
+    });
+}
+
+async function cargarEstadisticas() {
+    try {
+        const response = await fetch('/api/alertas/stats');
+        const result = await response.json();
+
+        if (result.success) {
+            const data = result.data.por_severidad;
+            document.getElementById('count-critical').textContent = data.critical || 0;
+            document.getElementById('count-warning').textContent = data.warning || 0;
+            document.getElementById('count-info').textContent = data.info || 0;
+        }
+    } catch (error) {
+        console.error('Error al cargar estadísticas:', error);
+    }
+}
+
+async function resolverAlerta(id) {
+    if (!confirm('¿Marcar esta alerta como resuelta?')) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/alertas/${id}/resolver`, {
+            method: 'PUT'
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            showMessage('Alerta marcada como resuelta', 'success');
+            tablaAlertas.ajax.reload();
+            cargarEstadisticas();
+        } else {
+            showMessage(result.error || 'Error al resolver alerta', 'error');
+        }
+    } catch (error) {
+        showMessage('Error al resolver alerta', 'error');
+    }
+}
+
+// Filtro de alertas resueltas
+document.getElementById('mostrar-resueltas').addEventListener('change', function() {
+    const mostrar = this.checked;
+    const url = mostrar ? '/api/alertas' : '/api/alertas?activas=true';
+
+    tablaAlertas.ajax.url(url).load();
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    inicializarTabla();
+    cargarEstadisticas();
+
+    // Recargar cada 30 segundos
+    setInterval(function() {
+        tablaAlertas.ajax.reload(null, false);
+        cargarEstadisticas();
+    }, 30000);
+});
+</script>
+{% endblock %}

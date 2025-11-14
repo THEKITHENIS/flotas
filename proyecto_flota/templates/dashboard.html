@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Sistema de Gestión de Flota{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="dashboard-grid">
+    <!-- Tarjetas de estadísticas -->
+    <div class="stats-cards">
+        <div class="stat-card">
+            <div class="stat-icon" style="background: #3b82f6;">
+                <i class="fas fa-car"></i>
+            </div>
+            <div class="stat-info">
+                <h3 id="total-vehiculos">-</h3>
+                <p>Total Vehículos</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon" style="background: #ef4444;">
+                <i class="fas fa-exclamation-triangle"></i>
+            </div>
+            <div class="stat-info">
+                <h3 id="alertas-critical">-</h3>
+                <p>Alertas Críticas</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon" style="background: #f59e0b;">
+                <i class="fas fa-bell"></i>
+            </div>
+            <div class="stat-info">
+                <h3 id="alertas-warning">-</h3>
+                <p>Advertencias</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon" style="background: #10b981;">
+                <i class="fas fa-wrench"></i>
+            </div>
+            <div class="stat-info">
+                <h3 id="mantenimientos-proximos">-</h3>
+                <p>Mantenimientos Próximos</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gráfico de vehículos por tipo -->
+    <div class="dashboard-card">
+        <div class="card-header">
+            <h3><i class="fas fa-chart-pie"></i> Distribución por Tipo de Motor</h3>
+        </div>
+        <div class="card-body">
+            <canvas id="chart-tipos-motor"></canvas>
+        </div>
+    </div>
+
+    <!-- Gráfico de vehículos por estado -->
+    <div class="dashboard-card">
+        <div class="card-header">
+            <h3><i class="fas fa-chart-bar"></i> Estado de la Flota</h3>
+        </div>
+        <div class="card-body">
+            <canvas id="chart-estados"></canvas>
+        </div>
+    </div>
+
+    <!-- Alertas recientes -->
+    <div class="dashboard-card full-width">
+        <div class="card-header">
+            <h3><i class="fas fa-bell"></i> Alertas Activas Recientes</h3>
+            <a href="/alertas" class="btn btn-sm btn-primary">Ver todas</a>
+        </div>
+        <div class="card-body">
+            <div id="alertas-recientes-list">
+                <p class="text-muted">Cargando alertas...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Próximos mantenimientos -->
+    <div class="dashboard-card full-width">
+        <div class="card-header">
+            <h3><i class="fas fa-calendar-alt"></i> Próximos Mantenimientos</h3>
+            <a href="/mantenimientos" class="btn btn-sm btn-primary">Ver todos</a>
+        </div>
+        <div class="card-body">
+            <div id="mantenimientos-list">
+                <p class="text-muted">Cargando mantenimientos...</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let chartTiposMotor, chartEstados;
+
+// Cargar datos del dashboard
+async function cargarDashboard() {
+    try {
+        const response = await fetch('/api/dashboard/stats');
+        const result = await response.json();
+
+        if (result.success) {
+            const data = result.data;
+
+            // Actualizar tarjetas de estadísticas
+            document.getElementById('total-vehiculos').textContent = data.vehiculos.total || 0;
+            document.getElementById('alertas-critical').textContent = data.alertas.por_severidad.critical || 0;
+            document.getElementById('alertas-warning').textContent = data.alertas.por_severidad.warning || 0;
+            document.getElementById('mantenimientos-proximos').textContent = data.mantenimientos.proximos.length;
+
+            // Crear gráfico de tipos de motor
+            crearGraficoTiposMotor(data.vehiculos.por_tipo_motor);
+
+            // Crear gráfico de estados
+            crearGraficoEstados(data.vehiculos.por_estado);
+
+            // Mostrar alertas recientes
+            mostrarAlertasRecientes(data.alertas.lista);
+
+            // Mostrar próximos mantenimientos
+            mostrarMantenimientos(data.mantenimientos.proximos);
+        }
+    } catch (error) {
+        console.error('Error al cargar dashboard:', error);
+        showMessage('Error al cargar datos del dashboard', 'error');
+    }
+}
+
+function crearGraficoTiposMotor(datos) {
+    const ctx = document.getElementById('chart-tipos-motor').getContext('2d');
+
+    const labels = Object.keys(datos);
+    const values = Object.values(datos);
+
+    if (chartTiposMotor) chartTiposMotor.destroy();
+
+    chartTiposMotor = new Chart(ctx, {
+        type: 'pie',
+        data: {
+            labels: labels.map(l => l.charAt(0).toUpperCase() + l.slice(1)),
+            datasets: [{
+                data: values,
+                backgroundColor: [
+                    '#3b82f6', // azul
+                    '#10b981', // verde
+                    '#f59e0b', // naranja
+                    '#ef4444', // rojo
+                    '#8b5cf6'  // morado
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+}
+
+function crearGraficoEstados(datos) {
+    const ctx = document.getElementById('chart-estados').getContext('2d');
+
+    const labels = Object.keys(datos);
+    const values = Object.values(datos);
+
+    if (chartEstados) chartEstados.destroy();
+
+    chartEstados = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels.map(l => l.charAt(0).toUpperCase() + l.slice(1)),
+            datasets: [{
+                label: 'Vehículos',
+                data: values,
+                backgroundColor: ['#10b981', '#f59e0b', '#6b7280']
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        stepSize: 1
+                    }
+                }
+            },
+            plugins: {
+                legend: {
+                    display: false
+                }
+            }
+        }
+    });
+}
+
+function mostrarAlertasRecientes(alertas) {
+    const container = document.getElementById('alertas-recientes-list');
+
+    if (!alertas || alertas.length === 0) {
+        container.innerHTML = '<p class="text-muted">No hay alertas activas</p>';
+        return;
+    }
+
+    const html = alertas.map(alerta => {
+        const severityClass = alerta.severidad === 'critical' ? 'danger' :
+                              alerta.severidad === 'warning' ? 'warning' : 'info';
+        const icon = alerta.severidad === 'critical' ? 'fa-exclamation-circle' :
+                     alerta.severidad === 'warning' ? 'fa-exclamation-triangle' : 'fa-info-circle';
+
+        return `
+            <div class="alert-item alert-${severityClass}">
+                <div class="alert-icon">
+                    <i class="fas ${icon}"></i>
+                </div>
+                <div class="alert-content">
+                    <strong>${alerta.matricula} - ${alerta.marca} ${alerta.modelo}</strong>
+                    <p>${alerta.mensaje}</p>
+                    <small>${new Date(alerta.timestamp).toLocaleString('es-ES')}</small>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    container.innerHTML = html;
+}
+
+function mostrarMantenimientos(mantenimientos) {
+    const container = document.getElementById('mantenimientos-list');
+
+    if (!mantenimientos || mantenimientos.length === 0) {
+        container.innerHTML = '<p class="text-muted">No hay mantenimientos próximos</p>';
+        return;
+    }
+
+    const html = `
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Vehículo</th>
+                    <th>Descripción</th>
+                    <th>KM Restantes</th>
+                    <th>Próximo Mantenimiento</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${mantenimientos.map(m => `
+                    <tr>
+                        <td><strong>${m.matricula}</strong><br><small>${m.marca} ${m.modelo}</small></td>
+                        <td>${m.descripcion}</td>
+                        <td><span class="badge badge-${m.km_restantes < 500 ? 'danger' : 'warning'}">${Math.round(m.km_restantes)} km</span></td>
+                        <td>${Math.round(m.proximo_mantenimiento_km)} km</td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+
+    container.innerHTML = html;
+}
+
+// Cargar dashboard al iniciar
+document.addEventListener('DOMContentLoaded', cargarDashboard);
+
+// Recargar cada 30 segundos
+setInterval(cargarDashboard, 30000);
+</script>
+{% endblock %}

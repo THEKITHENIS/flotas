@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+
+{% block title %}Vehículos - Sistema de Gestión de Flota{% endblock %}
+{% block page_title %}Gestión de Vehículos{% endblock %}
+
+{% block content %}
+<div class="content-actions">
+    <button class="btn btn-primary" onclick="mostrarModalNuevoVehiculo()">
+        <i class="fas fa-plus"></i> Nuevo Vehículo
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3><i class="fas fa-car"></i> Lista de Vehículos</h3>
+    </div>
+    <div class="card-body">
+        <table id="tabla-vehiculos" class="display" style="width:100%">
+            <thead>
+                <tr>
+                    <th>Matrícula</th>
+                    <th>Marca</th>
+                    <th>Modelo</th>
+                    <th>Año</th>
+                    <th>Tipo Motor</th>
+                    <th>KM Actuales</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal Nuevo/Editar Vehículo -->
+<div id="modal-vehiculo" class="modal">
+    <div class="modal-content modal-large">
+        <span class="modal-close" onclick="cerrarModalVehiculo()">&times;</span>
+        <h2 id="modal-vehiculo-titulo">Nuevo Vehículo</h2>
+        <form id="form-vehiculo">
+            <input type="hidden" id="vehiculo-id" name="id">
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="matricula">Matrícula *</label>
+                    <input type="text" id="matricula" name="matricula" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="marca">Marca *</label>
+                    <input type="text" id="marca" name="marca" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="modelo">Modelo *</label>
+                    <input type="text" id="modelo" name="modelo" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="año">Año *</label>
+                    <input type="number" id="año" name="año" min="1990" max="2030" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="tipo_motor">Tipo de Motor *</label>
+                    <select id="tipo_motor" name="tipo_motor" required>
+                        <option value="">Seleccionar...</option>
+                        <option value="gasolina">Gasolina</option>
+                        <option value="diesel">Diesel</option>
+                        <option value="electrico">Eléctrico</option>
+                        <option value="hibrido">Híbrido</option>
+                        <option value="industrial">Industrial</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="km_actuales">Kilómetros Actuales</label>
+                    <input type="number" id="km_actuales" name="km_actuales" min="0" step="0.1" value="0">
+                </div>
+
+                <div class="form-group">
+                    <label for="estado">Estado</label>
+                    <select id="estado" name="estado">
+                        <option value="activo">Activo</option>
+                        <option value="taller">En Taller</option>
+                        <option value="inactivo">Inactivo</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" onclick="cerrarModalVehiculo()">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let tablaVehiculos;
+
+// Inicializar tabla
+function inicializarTabla() {
+    tablaVehiculos = $('#tabla-vehiculos').DataTable({
+        ajax: {
+            url: '/api/vehiculos',
+            dataSrc: 'data'
+        },
+        columns: [
+            { data: 'matricula' },
+            { data: 'marca' },
+            { data: 'modelo' },
+            { data: 'año' },
+            {
+                data: 'tipo_motor',
+                render: function(data) {
+                    const badges = {
+                        'electrico': 'success',
+                        'hibrido': 'info',
+                        'gasolina': 'warning',
+                        'diesel': 'secondary',
+                        'industrial': 'dark'
+                    };
+                    return `<span class="badge badge-${badges[data]}">${data}</span>`;
+                }
+            },
+            {
+                data: 'km_actuales',
+                render: function(data) {
+                    return new Intl.NumberFormat('es-ES').format(data) + ' km';
+                }
+            },
+            {
+                data: 'estado',
+                render: function(data) {
+                    const badges = {
+                        'activo': 'success',
+                        'taller': 'warning',
+                        'inactivo': 'secondary'
+                    };
+                    return `<span class="badge badge-${badges[data]}">${data}</span>`;
+                }
+            },
+            {
+                data: null,
+                orderable: false,
+                render: function(data, type, row) {
+                    return `
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-info" onclick="verDetalle(${row.id})" title="Ver Detalle">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                            <button class="btn btn-sm btn-primary" onclick="editarVehiculo(${row.id})" title="Editar">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="btn btn-sm btn-success" onclick="analizarVehiculo(${row.id})" title="Análisis IA">
+                                <i class="fas fa-brain"></i>
+                            </button>
+                            <button class="btn btn-sm btn-danger" onclick="eliminarVehiculo(${row.id}, '${row.matricula}')" title="Eliminar">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    `;
+                }
+            }
+        ],
+        language: {
+            url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/es-ES.json'
+        },
+        order: [[0, 'asc']]
+    });
+}
+
+function verDetalle(id) {
+    window.location.href = `/vehiculo/${id}`;
+}
+
+function mostrarModalNuevoVehiculo() {
+    document.getElementById('modal-vehiculo-titulo').textContent = 'Nuevo Vehículo';
+    document.getElementById('form-vehiculo').reset();
+    document.getElementById('vehiculo-id').value = '';
+    document.getElementById('modal-vehiculo').style.display = 'flex';
+}
+
+function cerrarModalVehiculo() {
+    document.getElementById('modal-vehiculo').style.display = 'none';
+}
+
+async function editarVehiculo(id) {
+    try {
+        const response = await fetch(`/api/vehiculos/${id}`);
+        const result = await response.json();
+
+        if (result.success) {
+            const vehiculo = result.data;
+
+            document.getElementById('modal-vehiculo-titulo').textContent = 'Editar Vehículo';
+            document.getElementById('vehiculo-id').value = vehiculo.id;
+            document.getElementById('matricula').value = vehiculo.matricula;
+            document.getElementById('marca').value = vehiculo.marca;
+            document.getElementById('modelo').value = vehiculo.modelo;
+            document.getElementById('año').value = vehiculo.año;
+            document.getElementById('tipo_motor').value = vehiculo.tipo_motor;
+            document.getElementById('km_actuales').value = vehiculo.km_actuales;
+            document.getElementById('estado').value = vehiculo.estado;
+
+            document.getElementById('modal-vehiculo').style.display = 'flex';
+        }
+    } catch (error) {
+        showMessage('Error al cargar vehículo', 'error');
+    }
+}
+
+async function eliminarVehiculo(id, matricula) {
+    if (!confirm(`¿Está seguro de eliminar el vehículo ${matricula}?\n\nEsto también eliminará toda su telemetría, mantenimientos y alertas.`)) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/vehiculos/${id}`, {
+            method: 'DELETE'
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            showMessage('Vehículo eliminado correctamente', 'success');
+            tablaVehiculos.ajax.reload();
+        } else {
+            showMessage(result.error || 'Error al eliminar vehículo', 'error');
+        }
+    } catch (error) {
+        showMessage('Error al eliminar vehículo', 'error');
+    }
+}
+
+async function analizarVehiculo(id) {
+    showMessage('Analizando vehículo con IA...', 'info');
+
+    try {
+        const response = await fetch(`/api/vehiculos/${id}/analizar`, {
+            method: 'POST'
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            mostrarAnalisisIA(result.data);
+        } else {
+            showMessage(result.error || 'Error al analizar vehículo', 'error');
+        }
+    } catch (error) {
+        showMessage('Error al analizar vehículo', 'error');
+    }
+}
+
+function mostrarAnalisisIA(data) {
+    const modal = document.getElementById('modal-message');
+    const modalBody = document.getElementById('modal-body');
+
+    modalBody.innerHTML = `
+        <h2><i class="fas fa-brain"></i> Análisis IA - ${data.vehiculo}</h2>
+        <p><strong>Matrícula:</strong> ${data.matricula}</p>
+        <hr>
+        <div class="analisis-ia">
+            ${data.analisis.replace(/\n/g, '<br>')}
+        </div>
+    `;
+
+    modal.style.display = 'flex';
+}
+
+// Manejar envío del formulario
+document.getElementById('form-vehiculo').addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const id = document.getElementById('vehiculo-id').value;
+    const formData = {
+        matricula: document.getElementById('matricula').value,
+        marca: document.getElementById('marca').value,
+        modelo: document.getElementById('modelo').value,
+        año: parseInt(document.getElementById('año').value),
+        tipo_motor: document.getElementById('tipo_motor').value,
+        km_actuales: parseFloat(document.getElementById('km_actuales').value),
+        estado: document.getElementById('estado').value
+    };
+
+    const url = id ? `/api/vehiculos/${id}` : '/api/vehiculos';
+    const method = id ? 'PUT' : 'POST';
+
+    try {
+        const response = await fetch(url, {
+            method: method,
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(formData)
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            showMessage(result.message, 'success');
+            cerrarModalVehiculo();
+            tablaVehiculos.ajax.reload();
+        } else {
+            showMessage(result.error || 'Error al guardar vehículo', 'error');
+        }
+    } catch (error) {
+        showMessage('Error al guardar vehículo', 'error');
+    }
+});
+
+// Inicializar
+document.addEventListener('DOMContentLoaded', inicializarTabla);
+</script>
+{% endblock %}

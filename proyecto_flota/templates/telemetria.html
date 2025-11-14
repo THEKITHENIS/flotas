@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+
+{% block title %}Telemetría - Sistema de Gestión de Flota{% endblock %}
+{% block page_title %}Visualización de Telemetría{% endblock %}
+
+{% block content %}
+<div class="filters-bar">
+    <div class="form-group">
+        <label for="vehiculo-select">Vehículo:</label>
+        <select id="vehiculo-select" class="form-control">
+            <option value="">Seleccionar vehículo...</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="fecha-inicio">Fecha Inicio:</label>
+        <input type="date" id="fecha-inicio" class="form-control">
+    </div>
+
+    <div class="form-group">
+        <label for="fecha-fin">Fecha Fin:</label>
+        <input type="date" id="fecha-fin" class="form-control">
+    </div>
+
+    <button class="btn btn-primary" onclick="cargarTelemetria()">
+        <i class="fas fa-search"></i> Consultar
+    </button>
+</div>
+
+<div id="telemetria-content" style="display: none;">
+    <!-- Estadísticas -->
+    <div class="stats-cards">
+        <div class="stat-card">
+            <div class="stat-icon" style="background: #3b82f6;">
+                <i class="fas fa-tachometer-alt"></i>
+            </div>
+            <div class="stat-info">
+                <h3 id="stat-vel-max">-</h3>
+                <p>Velocidad Máxima</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon" style="background: #ef4444;">
+                <i class="fas fa-thermometer-half"></i>
+            </div>
+            <div class="stat-info">
+                <h3 id="stat-temp-max">-</h3>
+                <p>Temp. Máxima Motor</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon" style="background: #10b981;">
+                <i class="fas fa-route"></i>
+            </div>
+            <div class="stat-info">
+                <h3 id="stat-km">-</h3>
+                <p>KM Recorridos</p>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon" style="background: #f59e0b;">
+                <i class="fas fa-gas-pump"></i>
+            </div>
+            <div class="stat-info">
+                <h3 id="stat-consumo">-</h3>
+                <p>Consumo Promedio</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gráficos -->
+    <div class="charts-grid">
+        <div class="card">
+            <div class="card-header">
+                <h3><i class="fas fa-chart-line"></i> Velocidad</h3>
+            </div>
+            <div class="card-body">
+                <canvas id="chart-velocidad"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3><i class="fas fa-thermometer-half"></i> Temperatura Motor</h3>
+            </div>
+            <div class="card-body">
+                <canvas id="chart-temperatura"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3><i class="fas fa-tachometer-alt"></i> RPM</h3>
+            </div>
+            <div class="card-body">
+                <canvas id="chart-rpm"></canvas>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <h3><i class="fas fa-gas-pump"></i> Nivel Combustible</h3>
+            </div>
+            <div class="card-body">
+                <canvas id="chart-combustible"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mapa -->
+    <div class="card full-width">
+        <div class="card-header">
+            <h3><i class="fas fa-map-marked-alt"></i> Ruta GPS</h3>
+        </div>
+        <div class="card-body">
+            <div id="map" style="height: 400px;"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let vehiculoActual = null;
+let map = null;
+
+// Cargar lista de vehículos
+async function cargarVehiculos() {
+    try {
+        const response = await fetch('/api/vehiculos');
+        const result = await response.json();
+
+        if (result.success) {
+            const select = document.getElementById('vehiculo-select');
+            select.innerHTML = '<option value="">Seleccionar vehículo...</option>';
+
+            result.data.forEach(v => {
+                const option = document.createElement('option');
+                option.value = v.id;
+                option.textContent = `${v.matricula} - ${v.marca} ${v.modelo}`;
+                select.appendChild(option);
+            });
+        }
+    } catch (error) {
+        console.error('Error al cargar vehículos:', error);
+    }
+}
+
+// Cargar telemetría
+async function cargarTelemetria() {
+    const vehiculoId = document.getElementById('vehiculo-select').value;
+
+    if (!vehiculoId) {
+        showMessage('Seleccione un vehículo', 'warning');
+        return;
+    }
+
+    const fechaInicio = document.getElementById('fecha-inicio').value;
+    const fechaFin = document.getElementById('fecha-fin').value;
+
+    try {
+        // Cargar estadísticas
+        let url = `/api/telemetria/${vehiculoId}/stats`;
+        if (fechaInicio) url += `?fecha_inicio=${fechaInicio}`;
+        if (fechaFin) url += `${fechaInicio ? '&' : '?'}fecha_fin=${fechaFin}`;
+
+        const statsResponse = await fetch(url);
+        const statsResult = await statsResponse.json();
+
+        if (statsResult.success) {
+            mostrarEstadisticas(statsResult.data);
+        }
+
+        // Cargar telemetría
+        url = `/api/telemetria/${vehiculoId}?limit=100`;
+        if (fechaInicio) url += `&fecha_inicio=${fechaInicio}`;
+        if (fechaFin) url += `&fecha_fin=${fechaFin}`;
+
+        const dataResponse = await fetch(url);
+        const dataResult = await dataResponse.json();
+
+        if (dataResult.success) {
+            mostrarGraficos(dataResult.data);
+            mostrarMapa(dataResult.data);
+            document.getElementById('telemetria-content').style.display = 'block';
+        }
+    } catch (error) {
+        console.error('Error al cargar telemetría:', error);
+        showMessage('Error al cargar telemetría', 'error');
+    }
+}
+
+function mostrarEstadisticas(stats) {
+    document.getElementById('stat-vel-max').textContent =
+        stats.velocidad_maxima ? `${Math.round(stats.velocidad_maxima)} km/h` : '-';
+    document.getElementById('stat-temp-max').textContent =
+        stats.temp_motor_maxima ? `${Math.round(stats.temp_motor_maxima)}°C` : '-';
+    document.getElementById('stat-km').textContent =
+        stats.km_recorridos ? `${Math.round(stats.km_recorridos)} km` : '-';
+    document.getElementById('stat-consumo').textContent =
+        stats.consumo_promedio ? `${stats.consumo_promedio.toFixed(1)} L/100km` : '-';
+}
+
+function mostrarGraficos(datos) {
+    // Preparar datos
+    const timestamps = datos.map(d => new Date(d.timestamp).toLocaleString('es-ES', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+    })).reverse();
+
+    const velocidades = datos.map(d => d.velocidad).reverse();
+    const temperaturas = datos.map(d => d.temperatura_motor).reverse();
+    const rpms = datos.map(d => d.rpm).reverse();
+    const combustible = datos.map(d => d.nivel_combustible).reverse();
+
+    // Crear gráficos
+    crearGrafico('chart-velocidad', 'Velocidad (km/h)', timestamps, velocidades, '#3b82f6');
+    crearGrafico('chart-temperatura', 'Temperatura (°C)', timestamps, temperaturas, '#ef4444');
+    crearGrafico('chart-rpm', 'RPM', timestamps, rpms, '#10b981');
+    crearGrafico('chart-combustible', 'Nivel (%)', timestamps, combustible, '#f59e0b');
+}
+
+function crearGrafico(canvasId, label, labels, data, color) {
+    const ctx = document.getElementById(canvasId).getContext('2d');
+
+    // Destruir gráfico anterior si existe
+    if (Chart.getChart(canvasId)) {
+        Chart.getChart(canvasId).destroy();
+    }
+
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: label,
+                data: data,
+                borderColor: color,
+                backgroundColor: color + '20',
+                tension: 0.4,
+                fill: true
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                x: {
+                    ticks: {
+                        maxRotation: 45,
+                        minRotation: 45
+                    }
+                }
+            }
+        }
+    });
+}
+
+function mostrarMapa(datos) {
+    // Filtrar datos con coordenadas válidas
+    const coordenadas = datos.filter(d => d.latitud && d.longitud)
+                             .map(d => [d.latitud, d.longitud])
+                             .reverse();
+
+    if (coordenadas.length === 0) {
+        document.getElementById('map').innerHTML = '<p class="text-center text-muted p-4">No hay datos GPS disponibles</p>';
+        return;
+    }
+
+    // Crear mapa si no existe
+    if (!map) {
+        map = L.map('map');
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+    }
+
+    // Limpiar marcadores anteriores
+    map.eachLayer(layer => {
+        if (layer instanceof L.Polyline || layer instanceof L.Marker) {
+            map.removeLayer(layer);
+        }
+    });
+
+    // Dibujar ruta
+    const polyline = L.polyline(coordenadas, {color: '#3b82f6', weight: 3}).addTo(map);
+
+    // Marcadores de inicio y fin
+    L.marker(coordenadas[0]).addTo(map).bindPopup('Inicio');
+    L.marker(coordenadas[coordenadas.length - 1]).addTo(map).bindPopup('Fin');
+
+    // Ajustar vista
+    map.fitBounds(polyline.getBounds());
+}
+
+// Inicializar
+document.addEventListener('DOMContentLoaded', cargarVehiculos);
+</script>
+{% endblock %}

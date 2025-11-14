@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+
+{% block title %}Importar Datos - Sistema de Gestión de Flota{% endblock %}
+{% block page_title %}Importación de Datos{% endblock %}
+
+{% block content %}
+<div class="import-grid">
+    <!-- Importar Telemetría -->
+    <div class="card">
+        <div class="card-header">
+            <h3><i class="fas fa-chart-line"></i> Importar Telemetría</h3>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">Importa datos de telemetría desde archivos CSV. El archivo debe contener las columnas: timestamp, vehiculo_matricula, y los PIDs disponibles.</p>
+
+            <form id="form-telemetria" class="upload-form">
+                <div class="file-upload">
+                    <input type="file" id="file-telemetria" accept=".csv" required>
+                    <label for="file-telemetria">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <span>Seleccionar archivo CSV</span>
+                    </label>
+                    <p id="filename-telemetria" class="filename"></p>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">
+                    <i class="fas fa-upload"></i> Importar Telemetría
+                </button>
+            </form>
+
+            <div id="progress-telemetria" class="progress-container" style="display: none;">
+                <div class="progress-bar">
+                    <div class="progress-fill"></div>
+                </div>
+                <p class="progress-text">Procesando...</p>
+            </div>
+
+            <div id="result-telemetria" class="result-container"></div>
+        </div>
+    </div>
+
+    <!-- Importar Mantenimientos -->
+    <div class="card">
+        <div class="card-header">
+            <h3><i class="fas fa-wrench"></i> Importar Mantenimientos</h3>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">Importa registros de mantenimiento desde archivos CSV. Columnas requeridas: fecha, matricula, tipo, descripcion, km, coste, taller.</p>
+
+            <form id="form-mantenimientos" class="upload-form">
+                <div class="file-upload">
+                    <input type="file" id="file-mantenimientos" accept=".csv" required>
+                    <label for="file-mantenimientos">
+                        <i class="fas fa-cloud-upload-alt"></i>
+                        <span>Seleccionar archivo CSV</span>
+                    </label>
+                    <p id="filename-mantenimientos" class="filename"></p>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">
+                    <i class="fas fa-upload"></i> Importar Mantenimientos
+                </button>
+            </form>
+
+            <div id="progress-mantenimientos" class="progress-container" style="display: none;">
+                <div class="progress-bar">
+                    <div class="progress-fill"></div>
+                </div>
+                <p class="progress-text">Procesando...</p>
+            </div>
+
+            <div id="result-mantenimientos" class="result-container"></div>
+        </div>
+    </div>
+
+    <!-- Plantillas CSV -->
+    <div class="card full-width">
+        <div class="card-header">
+            <h3><i class="fas fa-file-download"></i> Plantillas CSV</h3>
+        </div>
+        <div class="card-body">
+            <p>Descarga las plantillas CSV de ejemplo para facilitar la importación de datos:</p>
+
+            <div class="templates-list">
+                <div class="template-item">
+                    <i class="fas fa-file-csv"></i>
+                    <div>
+                        <strong>Plantilla de Telemetría</strong>
+                        <p class="text-muted">Incluye columnas básicas: timestamp, vehiculo_matricula, latitud, longitud, rpm, velocidad, temperatura_motor, etc.</p>
+                    </div>
+                    <button class="btn btn-sm btn-secondary" onclick="descargarPlantillaTelemetria()">
+                        <i class="fas fa-download"></i> Descargar
+                    </button>
+                </div>
+
+                <div class="template-item">
+                    <i class="fas fa-file-csv"></i>
+                    <div>
+                        <strong>Plantilla de Mantenimientos</strong>
+                        <p class="text-muted">Incluye columnas: fecha, matricula, tipo, descripcion, km, coste, taller</p>
+                    </div>
+                    <button class="btn btn-sm btn-secondary" onclick="descargarPlantillaMantenimientos()">
+                        <i class="fas fa-download"></i> Descargar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Mostrar nombre del archivo seleccionado
+document.getElementById('file-telemetria').addEventListener('change', function(e) {
+    const filename = e.target.files[0]?.name || '';
+    document.getElementById('filename-telemetria').textContent = filename;
+});
+
+document.getElementById('file-mantenimientos').addEventListener('change', function(e) {
+    const filename = e.target.files[0]?.name || '';
+    document.getElementById('filename-mantenimientos').textContent = filename;
+});
+
+// Importar telemetría
+document.getElementById('form-telemetria').addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const fileInput = document.getElementById('file-telemetria');
+    const file = fileInput.files[0];
+
+    if (!file) {
+        showMessage('Selecciona un archivo', 'warning');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const progressDiv = document.getElementById('progress-telemetria');
+    const resultDiv = document.getElementById('result-telemetria');
+
+    progressDiv.style.display = 'block';
+    resultDiv.innerHTML = '';
+
+    try {
+        const response = await fetch('/api/telemetria/import', {
+            method: 'POST',
+            body: formData
+        });
+
+        const result = await response.json();
+
+        progressDiv.style.display = 'none';
+
+        if (result.success) {
+            let html = `<div class="alert alert-success">
+                <i class="fas fa-check-circle"></i>
+                <strong>Importación completada</strong>
+                <p>${result.message}</p>
+                <p><strong>Registros insertados:</strong> ${result.registros_insertados}</p>
+            </div>`;
+
+            if (result.errores && result.errores.length > 0) {
+                html += `<div class="alert alert-warning">
+                    <strong>Errores encontrados:</strong>
+                    <ul>${result.errores.map(e => `<li>${e}</li>`).join('')}</ul>
+                </div>`;
+            }
+
+            resultDiv.innerHTML = html;
+            fileInput.value = '';
+            document.getElementById('filename-telemetria').textContent = '';
+        } else {
+            resultDiv.innerHTML = `<div class="alert alert-danger">
+                <i class="fas fa-times-circle"></i> ${result.error}
+            </div>`;
+        }
+    } catch (error) {
+        progressDiv.style.display = 'none';
+        resultDiv.innerHTML = `<div class="alert alert-danger">
+            <i class="fas fa-times-circle"></i> Error al importar archivo
+        </div>`;
+    }
+});
+
+// Importar mantenimientos
+document.getElementById('form-mantenimientos').addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const fileInput = document.getElementById('file-mantenimientos');
+    const file = fileInput.files[0];
+
+    if (!file) {
+        showMessage('Selecciona un archivo', 'warning');
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const progressDiv = document.getElementById('progress-mantenimientos');
+    const resultDiv = document.getElementById('result-mantenimientos');
+
+    progressDiv.style.display = 'block';
+    resultDiv.innerHTML = '';
+
+    try {
+        const response = await fetch('/api/mantenimientos/import', {
+            method: 'POST',
+            body: formData
+        });
+
+        const result = await response.json();
+
+        progressDiv.style.display = 'none';
+
+        if (result.success) {
+            let html = `<div class="alert alert-success">
+                <i class="fas fa-check-circle"></i>
+                <strong>Importación completada</strong>
+                <p>${result.message}</p>
+                <p><strong>Registros insertados:</strong> ${result.registros_insertados}</p>
+            </div>`;
+
+            if (result.errores && result.errores.length > 0) {
+                html += `<div class="alert alert-warning">
+                    <strong>Errores encontrados:</strong>
+                    <ul>${result.errores.map(e => `<li>${e}</li>`).join('')}</ul>
+                </div>`;
+            }
+
+            resultDiv.innerHTML = html;
+            fileInput.value = '';
+            document.getElementById('filename-mantenimientos').textContent = '';
+        } else {
+            resultDiv.innerHTML = `<div class="alert alert-danger">
+                <i class="fas fa-times-circle"></i> ${result.error}
+            </div>`;
+        }
+    } catch (error) {
+        progressDiv.style.display = 'none';
+        resultDiv.innerHTML = `<div class="alert alert-danger">
+            <i class="fas fa-times-circle"></i> Error al importar archivo
+        </div>`;
+    }
+});
+
+// Descargar plantillas
+function descargarPlantillaTelemetria() {
+    const csv = 'timestamp,vehiculo_matricula,latitud,longitud,rpm,velocidad,temperatura_motor,presion_aceite,nivel_combustible,voltaje_bateria\n' +
+                '2024-01-15 10:30:00,1234ABC,40.4168,-3.7038,2500,80,90,45,75,12.5\n' +
+                '2024-01-15 10:31:00,1234ABC,40.4170,-3.7040,2600,85,91,45,74,12.6';
+
+    descargarCSV(csv, 'plantilla_telemetria.csv');
+}
+
+function descargarPlantillaMantenimientos() {
+    const csv = 'fecha,matricula,tipo,descripcion,km,coste,taller\n' +
+                '2024-01-15,1234ABC,preventivo,Cambio de aceite y filtros,15000,120.50,Taller Oficial\n' +
+                '2024-01-10,5678DEF,correctivo,Reparación frenos,28000,350.00,Taller Central';
+
+    descargarCSV(csv, 'plantilla_mantenimientos.csv');
+}
+
+function descargarCSV(content, filename) {
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+
+    link.setAttribute('href', url);
+    link.setAttribute('download', filename);
+    link.style.visibility = 'hidden';
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+}
+</script>
+{% endblock %}
